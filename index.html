@@ -61,6 +61,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-heigh
 .selbar{position:fixed;left:0;right:0;bottom:0;display:none;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid var(--line);z-index:15}.selbar .pri{flex:1}
 .ov{position:fixed;inset:0;background:rgba(20,28,40,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}.ov.on{display:flex}
 .sheet{background:#fff;width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.wdays{display:flex;flex-wrap:wrap;gap:6px}.wdays .chip{padding:6px 10px}.prev{background:var(--soft);border-radius:12px;padding:9px 11px;font-size:13px;margin-bottom:10px}.prev.err{background:var(--badbg);color:#8f1f1d}.warn{background:#fff6e0;border:1px solid #f1d48a;color:#7a5600;border-radius:12px;padding:9px 11px;font-size:13px;margin-bottom:8px}
 .sheet h2{margin:0 0 12px;font-size:19px}.f{margin-bottom:11px}.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .empty{text-align:center;color:var(--mut);padding:36px 10px}
 .foot{text-align:center;color:var(--mut);font-size:12px;margin-top:26px}
@@ -104,6 +105,18 @@ const brl=n=>(Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"B
 const today=()=>new Date().toLocaleDateString("sv");
 const bd=s=>s?s.split("-").reverse().join("/"):"-";
 const addM=(s,k)=>{const[y,m,d]=s.split("-").map(Number);const last=new Date(y,m+k,0).getDate();return new Date(y,m-1+k,Math.min(d,last)).toLocaleDateString("sv")};
+const addD=(s,k)=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d+k).toLocaleDateString("sv")};
+const dow=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).getDay()};
+const cents=n=>Math.round((Number(n)||0)*100);
+const WD=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+/* recorrência: {t:"m"} mensal | {t:"w",dias:[0..6]} dias da semana | {t:"d",x} a cada x dias */
+function genDues(start,n,r){
+  if(r.t==="d")return Array.from({length:n},(_,k)=>addD(start,k*r.x));
+  if(r.t==="w"){if(!r.dias.length)return[];const o=[];let s=start;while(o.length<n){if(r.dias.includes(dow(s)))o.push(s);s=addD(s,1)}return o}
+  return Array.from({length:n},(_,k)=>addM(start,k));
+}
+/* divide o saldo (em centavos) em n parcelas; pv = valor informado (centavos) ou null p/ automático; a última fecha o total */
+function splitC(rest,n,pv){const b=pv==null?Math.floor(rest/n):pv;const last=rest-b*(n-1);return{b,last}}
 const TIPOS={cobranca:"Cobrança",titulo:"Título executivo extrajudicial"};
 const RET=0.30;
 let D=[],open=new Set(),col=null,uid=null;
@@ -210,6 +223,7 @@ function detail(d){
   <div class="st">Retenção e repasse</div>
   <div class="sum"><div>Retido 30% (recebido)<b>${brl(rec*RET)}</b></div><div>Ao cliente (recebido)<b>${brl(rec*(1-RET))}</b></div></div>
   <div class="st">Parcelas</div>
+  ${cents(total(d))!==cents(d.valor)?`<div class="warn">A soma das parcelas (${brl(total(d))}) não bate com o valor do débito (${brl(d.valor)}). Diferença: ${brl((cents(d.valor)-cents(total(d)))/100)}.</div>`:""}
   ${d.parcelas.map((p,i)=>prow(d,p,i)).join("")}
   <div class="acts"><button class="btn pri sm" data-a="pdf">Resumo do Débito (PDF)</button><button class="btn sm" data-a="edit">Editar</button><button class="btn sm" data-a="arq">${d.arq?"Desarquivar":"Arquivar"}</button><button class="btn sm dng" data-a="del">Excluir</button></div></div>`;
 }
@@ -218,7 +232,7 @@ function prow(d,p,i){
   return `<div class="p ${cls}" data-i="${i}"><div class="pt"><div><b>${esc(p.label)}</b> · ${brl(p.valor)}${isLate(p)?' <span class="pill red">ATRASADA</span>':""}</div>
   <button class="pay" data-a="pay">${p.paid?"✓ Pago":"Marcar pago"}</button></div>
   <div class="pm">Retido 30%: <b>${brl(p.valor*RET)}</b> · Ao cliente: <b>${brl(p.valor*(1-RET))}</b></div>
-  <div class="dates"><div><label>Vencimento</label><input type="date" data-f="due" value="${p.due}"></div>
+  <div class="dates">${p.paid?"":`<div><label>Valor (R$)</label><input type="text" inputmode="numeric" autocomplete="off" data-v="1" value="${maskBRL(cents(p.valor))}"></div>`}<div><label>Vencimento</label><input type="date" data-f="due" value="${p.due}"></div>
   ${p.paid?`<div><label>Pago em (data efetiva)</label><input type="date" data-f="paidDate" value="${p.paidDate||""}"></div>`:"<div></div>"}
   <div><label>Repassado ao cliente em</label><input type="date" data-f="repasse" value="${p.repasse||""}"></div></div></div>`;
 }
@@ -238,7 +252,21 @@ $("#list").addEventListener("click",e=>{
   else if(a==="del"&&d){if(b.dataset.s){del(d.id);view=null;render();window.scrollTo(0,0)}else{b.dataset.s=1;b.textContent="Confirmar exclusão"}}
 });
 document.querySelector(".hero").addEventListener("click",e=>{if(e.target.dataset.a==="back"){view=null;render();window.scrollTo(0,0)}});
+$("#list").addEventListener("input",e=>{if(e.target.dataset.v)e.target.value=maskBRL(e.target.value)});
+/* troca de valor de uma parcela: a diferença é compensada na última parcela em aberto, para o total do débito não mudar */
+function setValor(d,i,nv){
+  const p=d.parcelas[i],diff=nv-cents(p.valor);if(!diff)return;
+  if(!(nv>0)){toast("O valor da parcela precisa ser maior que zero");return}
+  /* acordos antigos com soma diferente do débito: aceita a edição que faz a soma bater exatamente */
+  if(cents(total(d))+diff===cents(d.valor)){p.valor=nv/100;save(d);toast("Soma das parcelas agora bate com o débito");return}
+  let j=-1;for(let k=d.parcelas.length-1;k>=0;k--){const q=d.parcelas[k];if(k!==i&&!q.paid&&q.label!=="Entrada"){j=k;break}}
+  if(j<0){toast("Não há outra parcela em aberto para compensar a diferença; o total do débito mudaria");return}
+  const q=d.parcelas[j],nq=cents(q.valor)-diff;
+  if(nq<=0){toast(`Não dá: ${q.label} ficaria com ${brl(nq/100)}. Máximo para esta parcela: ${brl((cents(p.valor)+cents(q.valor)-1)/100)}`);return}
+  p.valor=nv/100;q.valor=nq/100;save(d);toast(`${q.label} ajustada para ${brl(nq/100)} para manter o total`);
+}
 $("#list").addEventListener("change",e=>{
+  if(e.target.dataset.v&&view){const d=D.find(x=>x.id===view);setValor(d,+e.target.closest(".p").dataset.i,parseInt(e.target.value.replace(/\D/g,"")||"0",10));render();return}
   const f=e.target.dataset.f;if(!f||!view)return;
   const d=D.find(x=>x.id===view),p=d.parcelas[+e.target.closest(".p").dataset.i];
   p[f]=e.target.value;save(d);render();
@@ -280,28 +308,66 @@ function form(d){
   <div class="f"><label>Valor do débito (R$)</label><input id="fv" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" value="${d?maskBRL(Math.round(d.valor*100)):""}"></div>
   ${ed?"":`<div class="g2"><div class="f"><label>Entrada (R$, opcional)</label><input id="fe" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
   <div class="f"><label>Data da entrada</label><input id="fed" type="date" value="${today()}"></div></div>
-  <div class="g2"><div class="f"><label>Nº de parcelas</label><select id="fq">${Array.from({length:30},(_,i)=>`<option>${i+1}</option>`).join("")}</select></div></div>
+  <div class="g2"><div class="f"><label>Nº de parcelas</label><input id="fq" type="number" inputmode="numeric" min="1" max="360" value="1"></div>
+  <div class="f"><label>Recorrência</label><select id="fr"><option value="m">Mensal (mesmo dia)</option><option value="w">Dias da semana</option><option value="d">A cada X dias</option></select></div></div>
+  <div class="f" id="fwb" style="display:none"><label>Vence nos dias</label><div class="wdays" id="fw">${WD.map((w,i)=>`<button type="button" class="chip" data-w="${i}">${w}</button>`).join("")}</div></div>
+  <div class="f" id="fxb" style="display:none"><label>Intervalo (dias)</label><input id="fxd" type="number" inputmode="numeric" min="1" max="365" value="15"></div>
   <div class="g2"><div class="f"><label>Vencimento (1ª parcela)</label><input id="fd" type="date" value="${addM(today(),1)}"></div>
   <div class="f"><label>Valor da parcela (R$)</label><input id="fx" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00"></div></div>
-  <div class="meta" style="margin-bottom:10px">As parcelas vencem todo mês no mesmo dia do 1º vencimento. A entrada tem data própria.</div>`}
+  <div class="prev" id="fpv"></div>`}
   <div class="acts"><button class="btn pri" id="fs">Salvar</button><button class="btn" id="fc">Cancelar</button></div>`;
   $("#ft").value=d?.tipo||"cobranca";
   $("#fp").addEventListener("input",e=>{e.target.value=maskCNJ(e.target.value)});
   ["fv","fe","fx"].forEach(i=>{const el=$("#"+i);if(el)el.addEventListener("input",ev=>{ev.target.value=maskBRL(ev.target.value)})});
   $("#ov").classList.add("on");edited=false;
-  const auto=()=>{if(edited)return;const v=parseBRL($("#fv").value),e=parseBRL($("#fe").value),n=+$("#fq").value||1;$("#fx").value=v>e?maskBRL(Math.round((v-e)/n*100)):""};
-  if(!ed){["fv","fe","fq"].forEach(i=>$("#"+i).addEventListener("input",auto));$("#fx").addEventListener("input",()=>edited=true)}
+  let dias=new Set();
+  const nq=()=>Math.max(1,Math.min(360,parseInt($("#fq").value,10)||1));
+  const rec=()=>{const t=$("#fr").value;return t==="w"?{t,dias:[...dias]}:t==="d"?{t,x:Math.max(1,parseInt($("#fxd").value,10)||1)}:{t:"m"}};
+  /* monta o plano e checa se entrada + parcelas = débito (em centavos) */
+  const plano=()=>{
+    const V=Math.round(parseBRL($("#fv").value)*100),E=Math.round(parseBRL($("#fe").value)*100),n=nq(),r=rec(),v=$("#fd").value;
+    const rest=V-E,pvc=edited?Math.round(parseBRL($("#fx").value)*100):null;
+    if(!(V>0))return{err:"Informe o valor do débito."};
+    if(rest<=0)return{err:"A entrada não pode ser igual ou maior que o débito."};
+    if(edited&&!(pvc>0))return{err:"Informe o valor da parcela."};
+    if(r.t==="w"&&!r.dias.length)return{err:"Escolha ao menos um dia da semana."};
+    if(!v)return{err:"Informe o 1º vencimento."};
+    const{b,last}=splitC(rest,n,pvc);
+    if(n>1&&last<=0)return{err:`Com ${n} parcelas de ${brl(b/100)} a soma passa do débito. Valor máximo por parcela: ${brl(Math.floor((rest-1)/(n-1))/100)}.`};
+    if(n===1&&edited&&pvc!==rest)return{err:`Com parcela única ela precisa ser de ${brl(rest/100)} para fechar o débito.`};
+    if(b<=0)return{err:"Valor da parcela muito baixo para esse número de parcelas."};
+    return{E,n,b,last,dues:genDues(v,n,r),V};
+  };
+  const prev=()=>{
+    const el=$("#fpv");if(!el)return;const P=plano();
+    if(P.err){el.className="prev err";el.textContent=P.err;return}
+    const ent=P.E?`Entrada ${brl(P.E/100)} + `:"";
+    const par=P.n===1?`1 parcela de ${brl(P.last/100)}`:P.last===P.b?`${P.n} × ${brl(P.b/100)}`:`${P.n-1} × ${brl(P.b/100)} + última de ${brl(P.last/100)}`;
+    const dif=edited&&P.n>1&&Math.abs(P.last-P.b)>P.n;
+    el.className="prev"+(dif?" warn":"");
+    el.innerHTML=`${ent}${par} = <b>${brl(P.V/100)}</b>${dif?"<br><b>Atenção:</b> a última parcela fica diferente das demais para fechar o total do débito.":""}<br><span class="meta">Vencimentos: ${bd(P.dues[0])}${P.n>1?" até "+bd(P.dues[P.n-1]):""}.${P.E?" A entrada tem data própria.":""}</span>`;
+  };
+  const auto=()=>{if(!edited){const P=plano();$("#fx").value=P.err?"":maskBRL(P.b)}prev()};
+  if(!ed){
+    ["fv","fe","fq","fxd"].forEach(i=>$("#"+i).addEventListener("input",auto));
+    ["fd"].forEach(i=>$("#"+i).addEventListener("change",auto));
+    $("#fx").addEventListener("input",()=>{edited=$("#fx").value!=="";prev()});
+    $("#fr").addEventListener("change",()=>{const t=$("#fr").value;$("#fwb").style.display=t==="w"?"":"none";$("#fxb").style.display=t==="d"?"":"none";if(t==="w"&&!dias.size&&$("#fd").value){dias.add(dow($("#fd").value));syncW()}auto()});
+    const syncW=()=>document.querySelectorAll("#fw .chip").forEach(c=>c.classList.toggle("on",dias.has(+c.dataset.w)));
+    $("#fw").addEventListener("click",e=>{const c=e.target.closest("[data-w]");if(!c)return;const w=+c.dataset.w;dias.has(w)?dias.delete(w):dias.add(w);syncW();auto()});
+    auto();
+  }
   $("#fc").onclick=()=>$("#ov").classList.remove("on");
   $("#fs").onclick=()=>{
     const nome=$("#fn").value.trim(),valor=parseBRL($("#fv").value);
     if(!nome||!(valor>0)){toast("Informe nome e valor do débito");return}
     if(ed){Object.assign(d,{nome,proc:$("#fp").value.trim(),tipo:$("#ft").value,valor});save(d)}
     else{
-      const e=parseBRL($("#fe").value),n=+$("#fq").value,pv=parseBRL($("#fx").value),v=$("#fd").value;
-      if(!v||!(pv>0)){toast("Informe vencimento e valor da parcela");return}
-      const ps=[];
-      if(e>0)ps.push({label:"Entrada",due:$("#fed").value||v,valor:e,paid:false,paidDate:"",repasse:""});
-      for(let k=1;k<=n;k++)ps.push({label:`Parcela ${k}/${n}`,due:addM(v,k-1),valor:pv,paid:false,paidDate:"",repasse:""});
+      const P=plano();
+      if(P.err){toast(P.err);return}
+      const n=P.n,ps=[];
+      if(P.E>0)ps.push({label:"Entrada",due:$("#fed").value||P.dues[0],valor:P.E/100,paid:false,paidDate:"",repasse:""});
+      for(let k=1;k<=n;k++)ps.push({label:`Parcela ${k}/${n}`,due:P.dues[k-1],valor:(k===n?P.last:P.b)/100,paid:false,paidDate:"",repasse:""});
       const nd={id:"d"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nome,proc:$("#fp").value.trim(),tipo:$("#ft").value,valor,criado:today(),arq:false,parcelas:ps};
       const en=ps[0].label==="Entrada"?ps[0]:null;
       if(en&&en.due<=today()){askEntrada(nd,en);return}
