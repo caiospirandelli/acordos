@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Controle de Acordos</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#2f4fd0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Acordos"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;
@@ -54,13 +54,13 @@ body{margin:0;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"
 .pm{font-size:12.5px;color:var(--mut);margin:6px 0}
 .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.dates>div,.g2>div{min-width:0}
 label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
-input,select{width:100%;min-width:0;max-width:100%;font:inherit;font-size:15px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input,select{width:100%;min-width:0;max-width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:42px}input[type=search]{-webkit-appearance:none;appearance:none}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--acc);color:#fff;border:0;border-radius:99px;padding:14px 20px;font:inherit;font-weight:700;box-shadow:0 6px 18px rgba(47,79,208,.35);cursor:pointer}
 .selbar{position:fixed;left:0;right:0;bottom:0;display:none;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid var(--line);z-index:15}.selbar .pri{flex:1}
 .ov{position:fixed;inset:0;background:rgba(20,28,40,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}.ov.on{display:flex}
-.sheet{background:#fff;width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet{background:#fff;width:100%;overflow-x:hidden;max-width:640px;max-height:92%;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
 .wdays{display:flex;flex-wrap:wrap;gap:6px}.wdays .chip{padding:6px 10px}.prev{background:var(--soft);border-radius:12px;padding:9px 11px;font-size:13px;margin-bottom:10px}.prev.err{background:var(--badbg);color:#8f1f1d}.warn{background:#fff6e0;border:1px solid #f1d48a;color:#7a5600;border-radius:12px;padding:9px 11px;font-size:13px;margin-bottom:8px}
 .sheet h2{margin:0 0 12px;font-size:19px}.f{margin-bottom:11px}.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .empty{text-align:center;color:var(--mut);padding:36px 10px}
@@ -312,7 +312,7 @@ function form(d){
   <div class="f"><label>Valor do débito (R$)</label><input id="fv" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00" value="${d?maskBRL(Math.round(d.valor*100)):""}"></div>
   ${ed?"":`<div class="g2"><div class="f"><label>Entrada (R$, opcional)</label><input id="fe" type="text" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
   <div class="f"><label>Data da entrada</label><input id="fed" type="date" value="${today()}"></div></div>
-  <div class="g2"><div class="f"><label>Nº de parcelas</label><input id="fq" type="number" inputmode="numeric" min="1" max="360" value="1"></div>
+  <div class="g2"><div class="f" id="fqb"><label>Nº de parcelas</label><select id="fq">${Array.from({length:30},(_,i)=>`<option>${i+1}</option>`).join("")}</select></div>
   <div class="f"><label>Recorrência</label><select id="fr"><option value="m">Mensal (mesmo dia)</option><option value="w">Dias da semana</option><option value="d">A cada X dias</option></select></div></div>
   <div class="f" id="fwb" style="display:none"><label>Vence nos dias</label><div class="wdays" id="fw">${WD.map((w,i)=>`<button type="button" class="chip" data-w="${i}">${w}</button>`).join("")}</div></div>
   <div class="f" id="fxb" style="display:none"><label>Intervalo (dias)</label><input id="fxd" type="number" inputmode="numeric" min="1" max="365" value="15"></div>
@@ -325,17 +325,22 @@ function form(d){
   ["fv","fe","fx"].forEach(i=>{const el=$("#"+i);if(el)el.addEventListener("input",ev=>{ev.target.value=maskBRL(ev.target.value)})});
   $("#ov").classList.add("on");edited=false;
   let dias=new Set();
-  const nq=()=>Math.max(1,Math.min(360,parseInt($("#fq").value,10)||1));
+  const nq=()=>Math.max(1,Math.min(30,parseInt($("#fq").value,10)||1));
   const rec=()=>{const t=$("#fr").value;return t==="w"?{t,dias:[...dias]}:t==="d"?{t,x:Math.max(1,parseInt($("#fxd").value,10)||1)}:{t:"m"}};
   /* monta o plano e checa se entrada + parcelas = débito (em centavos) */
   const plano=()=>{
     const V=Math.round(parseBRL($("#fv").value)*100),E=Math.round(parseBRL($("#fe").value)*100),n=nq(),r=rec(),v=$("#fd").value;
-    const rest=V-E,pvc=edited?Math.round(parseBRL($("#fx").value)*100):null;
+    const rest=V-E,pvc=(edited||r.t==="d")?Math.round(parseBRL($("#fx").value)*100):null;
     if(!(V>0))return{err:"Informe o valor do débito."};
     if(rest<=0)return{err:"A entrada não pode ser igual ou maior que o débito."};
     if(edited&&!(pvc>0))return{err:"Informe o valor da parcela."};
     if(r.t==="w"&&!r.dias.length)return{err:"Escolha ao menos um dia da semana."};
     if(!v)return{err:"Informe o 1º vencimento."};
+    if(r.t==="d"){
+      if(!(pvc>0))return{err:"Na recorrência a cada X dias, informe o valor de cada parcela: o nº de parcelas é calculado a partir dele."};
+      const nd=Math.ceil(rest/pvc);if(nd>360)return{err:"Daria mais de 360 parcelas. Aumente o valor da parcela."};
+      const last=rest-pvc*(nd-1);return{E,n:nd,b:pvc,last,dues:genDues(v,nd,r),V};
+    }
     const{b,last}=splitC(rest,n,pvc);
     if(n>1&&last<=0)return{err:`Com ${n} parcelas de ${brl(b/100)} a soma passa do débito. Valor máximo por parcela: ${brl(Math.floor((rest-1)/(n-1))/100)}.`};
     if(n===1&&edited&&pvc!==rest)return{err:`Com parcela única ela precisa ser de ${brl(rest/100)} para fechar o débito.`};
@@ -351,12 +356,12 @@ function form(d){
     el.className="prev"+(dif?" warn":"");
     el.innerHTML=`${ent}${par} = <b>${brl(P.V/100)}</b>${dif?"<br><b>Atenção:</b> a última parcela fica diferente das demais para fechar o total do débito.":""}<br><span class="meta">Vencimentos: ${bd(P.dues[0])}${P.n>1?" até "+bd(P.dues[P.n-1]):""}.${P.E?" A entrada tem data própria.":""}</span>`;
   };
-  const auto=()=>{if(!edited){const P=plano();$("#fx").value=P.err?"":maskBRL(P.b)}prev()};
+  const auto=()=>{if(!edited&&$("#fr").value!=="d"){const P=plano();$("#fx").value=P.err?"":maskBRL(P.b)}prev()};
   if(!ed){
     ["fv","fe","fq","fxd"].forEach(i=>$("#"+i).addEventListener("input",auto));
     ["fd"].forEach(i=>$("#"+i).addEventListener("change",auto));
     $("#fx").addEventListener("input",()=>{edited=$("#fx").value!=="";prev()});
-    $("#fr").addEventListener("change",()=>{const t=$("#fr").value;$("#fwb").style.display=t==="w"?"":"none";$("#fxb").style.display=t==="d"?"":"none";if(t==="w"&&!dias.size&&$("#fd").value){dias.add(dow($("#fd").value));syncW()}auto()});
+    $("#fr").addEventListener("change",()=>{const t=$("#fr").value;$("#fwb").style.display=t==="w"?"":"none";$("#fxb").style.display=t==="d"?"":"none";$("#fqb").style.display=t==="d"?"none":"";if(t==="w"&&!dias.size&&$("#fd").value){dias.add(dow($("#fd").value));syncW()}auto()});
     const syncW=()=>document.querySelectorAll("#fw .chip").forEach(c=>c.classList.toggle("on",dias.has(+c.dataset.w)));
     $("#fw").addEventListener("click",e=>{const c=e.target.closest("[data-w]");if(!c)return;const w=+c.dataset.w;dias.has(w)?dias.delete(w):dias.add(w);syncW();auto()});
     auto();
@@ -387,7 +392,8 @@ function askEntrada(nd,en){
   $("#ys").onclick=()=>fin(true);$("#no").onclick=()=>fin(false);
 }
 $("#add").onclick=()=>form();
-$("#ov").addEventListener("click",e=>{if(e.target.id==="ov")$("#ov").classList.remove("on")});
+let ovDown=false;$("#ov").addEventListener("pointerdown",e=>{ovDown=e.target.id==="ov"});
+$("#ov").addEventListener("click",e=>{if(e.target.id==="ov"&&ovDown)$("#ov").classList.remove("on");ovDown=false});
 let toastT;function toast(t,ms=2600){const x=$("#toast");x.textContent=t;x.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>x.style.display="none",ms)}
 
 /* ---------- backup ---------- */
