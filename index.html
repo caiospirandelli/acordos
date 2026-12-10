@@ -64,7 +64,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-heigh
 .sheet h2{margin:0 0 12px;font-size:19px}.f{margin-bottom:11px}.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .empty{text-align:center;color:var(--mut);padding:36px 10px}
 .foot{text-align:center;color:var(--mut);font-size:12px;margin-top:26px}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2430;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;display:none;z-index:30}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2430;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;display:none;z-index:30;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
@@ -112,8 +112,12 @@ let D=[],open=new Set(),col=null,uid=null;
 try{D=JSON.parse(localStorage.getItem("acordos")||"[]")}catch(e){D=[]}
 function cache(){try{localStorage.setItem("acordos",JSON.stringify(D))}catch(e){}}
 function pend(id,on){try{const s=new Set(JSON.parse(localStorage.getItem("acordos_pend")||"[]"));on?s.add(id):s.delete(id);localStorage.setItem("acordos_pend",JSON.stringify([...s]))}catch(e){}}
-function save(d){cache();if(col){col.doc(d.id).set(d).catch(()=>{});pend(d.id,false)}else pend(d.id,true)}
-function del(id){D=D.filter(x=>x.id!==id);cache();pend(id,false);if(col)col.doc(id).delete().catch(()=>{})}
+let falhaNuvem=false;
+function syncTxt(){$("#sync").innerHTML=falhaNuvem?'<span class="pill red">FALHA AO SALVAR NA NUVEM</span>':"sincronizado"}
+function gravou(){if(falhaNuvem){falhaNuvem=false;syncTxt()}}
+function falhou(e){console.error("Firestore:",e);falhaNuvem=true;syncTxt();toast("Atenção: não foi possível salvar na nuvem"+(e&&e.code==="permission-denied"?" (sem permissão)":"")+". A última alteração pode ser perdida. Confira a conexão e refaça.",8000)}
+function save(d){cache();if(col){col.doc(d.id).set(d).then(gravou,falhou);pend(d.id,false)}else pend(d.id,true)}
+function del(id){D=D.filter(x=>x.id!==id);cache();pend(id,false);if(col)col.doc(id).delete().then(gravou,falhou)}
 let unsub=null;
 window.attachCloud=(c,uid)=>{
   col=c;
@@ -127,12 +131,12 @@ window.attachCloud=(c,uid)=>{
     const ids=new Set(remote.map(r=>r.id));
     let pd=[];try{pd=JSON.parse(localStorage.getItem("acordos_pend")||"[]")}catch(e){}
     const mine=D.filter(x=>pd.includes(x.id)&&!ids.has(x.id));
-    mine.forEach(x=>{col.doc(x.id).set(x).catch(()=>{});pend(x.id,false)});
-    D=remote.concat(mine);$("#sync").textContent="sincronizado";cache();render();
+    mine.forEach(x=>{col.doc(x.id).set(x).then(gravou,falhou);pend(x.id,false)});
+    D=remote.concat(mine);syncTxt();cache();render();
   },()=>{$("#sync").textContent="sem conexão com a nuvem"});
 };
 window.detachCloud=()=>{
-  if(unsub)unsub();unsub=null;col=null;D=[];cache();
+  if(unsub)unsub();unsub=null;col=null;falhaNuvem=false;D=[];cache();
   try{localStorage.removeItem("acordos_pend");localStorage.removeItem("acordos_uid")}catch(e){}
   $("#sync").textContent="somente neste aparelho";render();
 };
@@ -318,7 +322,7 @@ function askEntrada(nd,en){
 }
 $("#add").onclick=()=>form();
 $("#ov").addEventListener("click",e=>{if(e.target.id==="ov")$("#ov").classList.remove("on")});
-function toast(t){const x=$("#toast");x.textContent=t;x.style.display="block";setTimeout(()=>x.style.display="none",2600)}
+let toastT;function toast(t,ms=2600){const x=$("#toast");x.textContent=t;x.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>x.style.display="none",ms)}
 
 /* ---------- backup ---------- */
 async function exportBackup(){
