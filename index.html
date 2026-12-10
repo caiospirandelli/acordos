@@ -352,9 +352,9 @@ function form(d){
     if(P.err){el.className="prev err";el.textContent=P.err;return}
     const ent=P.E?`Entrada ${brl(P.E/100)} + `:"";
     const par=P.n===1?`1 parcela de ${brl(P.last/100)}`:P.last===P.b?`${P.n} × ${brl(P.b/100)}`:`${P.n-1} × ${brl(P.b/100)} + última de ${brl(P.last/100)}`;
-    const dif=edited&&P.n>1&&Math.abs(P.last-P.b)>P.n;
+    const isD=$("#fr").value==="d",dif=!isD&&edited&&P.n>1&&Math.abs(P.last-P.b)>P.n;
     el.className="prev"+(dif?" warn":"");
-    el.innerHTML=`${ent}${par} = <b>${brl(P.V/100)}</b>${dif?"<br><b>Atenção:</b> a última parcela fica diferente das demais para fechar o total do débito.":""}<br><span class="meta">Vencimentos: ${bd(P.dues[0])}${P.n>1?" até "+bd(P.dues[P.n-1]):""}.${P.E?" A entrada tem data própria.":""}</span>`;
+    el.innerHTML=`${isD?`<b>Serão ${P.n} parcela${P.n>1?"s":""}</b>${P.n>1&&P.last!==P.b?`, a última de ${brl(P.last/100)} para fechar o total`:""}.<br>`:""}${ent}${par} = <b>${brl(P.V/100)}</b>${dif?"<br><b>Atenção:</b> a última parcela fica diferente das demais para fechar o total do débito.":""}<br><span class="meta">Vencimentos: ${bd(P.dues[0])}${P.n>1?" até "+bd(P.dues[P.n-1]):""}.${P.E?" A entrada tem data própria.":""}</span>`;
   };
   const auto=()=>{if(!edited&&$("#fr").value!=="d"){const P=plano();$("#fx").value=P.err?"":maskBRL(P.b)}prev()};
   if(!ed){
