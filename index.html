@@ -506,7 +506,8 @@ async function pdfResumo(list,mode){
 async function entregar(blob,fname,title){
   const tries=[new File([blob],fname,{type:blob.type||"application/pdf"})];
   if(/\.json$/i.test(fname))tries.push(new File([blob],fname.replace(/\.json$/i,".txt"),{type:"text/plain"}));
-  for(const f of tries){
+  const mobile=matchMedia("(pointer:coarse)").matches; /* no computador vai direto para download */
+  if(mobile)for(const f of tries){
     if(!(navigator.canShare&&navigator.canShare({files:[f]})))continue;
     try{await navigator.share({files:[f],title});return}
     catch(e){if(e&&e.name==="AbortError")throw e;console.warn("share falhou",e)}
