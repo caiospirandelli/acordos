@@ -83,7 +83,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-heigh
     </div>
   </div>
   <div id="list"></div>
-  <div id="bk"><div class="st">Backup</div><div class="meta" style="margin:0 0 8px">Guarde uma cópia dos seus dados e exporte com frequência.</div><div class="acts" style="margin-top:0"><button class="btn sm" id="bkx">Exportar backup</button><button class="btn sm" id="bki">Restaurar backup</button></div><input type="file" id="bkf" accept=".json,application/json" hidden></div>
+  <div id="bk"><div class="st">Backup</div><div class="meta" style="margin:0 0 8px">Guarde uma cópia dos seus dados e exporte com frequência.</div><div class="acts" style="margin-top:0"><button class="btn sm" id="bkx">Exportar backup</button><button class="btn sm" id="bki">Restaurar backup</button></div><input type="file" id="bkf" accept=".json,.txt,application/json,text/plain" hidden></div>
   <div class="foot">Desenvolvido por Spirandelli Technologies</div>
 </div>
 <button class="fab" id="add">+ Novo devedor</button>
@@ -401,7 +401,7 @@ async function exportBackup(){
   try{
     const blob=new Blob([JSON.stringify({app:"controle-acordos",versao:1,exportado:new Date().toISOString(),devedores:D},null,1)],{type:"application/json"});
     await entregar(blob,"Backup Acordos - "+today()+".json","Backup Controle de Acordos");
-  }catch(e){if(!e||(e.name!=="AbortError"&&e.code!=="declined"))toast("Não foi possível exportar o backup")}
+  }catch(e){if(!e||(e.name!=="AbortError"&&e.code!=="declined"))toast("Não foi possível exportar o backup"+(e&&e.name?" ("+e.name+")":""))}
 }
 const cleanD=x=>{if(!x||typeof x.id!=="string"||typeof x.nome!=="string"||!Array.isArray(x.parcelas))return null;const s=v=>String(v??"").slice(0,200),dt=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v:"";return{id:s(x.id),nome:s(x.nome),proc:s(x.proc),tipo:x.tipo==="titulo"?"titulo":"cobranca",valor:+x.valor||0,criado:dt(x.criado),arq:!!x.arq,parcelas:x.parcelas.map(p=>({label:s(p.label),due:dt(p.due)||today(),valor:+p.valor||0,paid:!!p.paid,paidDate:dt(p.paidDate),repasse:dt(p.repasse)}))}};
 function importBackup(file){
@@ -502,10 +502,17 @@ async function pdfResumo(list,mode){
     await entregar(doc.output("blob"),fname,one?"Resumo do Débito":"Créditos Recuperados");
   }catch(e){if(!e||(e.name!=="AbortError"&&e.code!=="declined"))toast("Não foi possível gerar o PDF")}
 }
+/* entrega um arquivo: compartilhar (celular) → mesmo conteúdo como .txt (Chrome/Android não compartilha .json) → download */
 async function entregar(blob,fname,title){
-  const file=new File([blob],fname,{type:blob.type||"application/pdf"});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title})}
-  else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  const tries=[new File([blob],fname,{type:blob.type||"application/pdf"})];
+  if(/\.json$/i.test(fname))tries.push(new File([blob],fname.replace(/\.json$/i,".txt"),{type:"text/plain"}));
+  const mobile=matchMedia("(pointer:coarse)").matches; /* no computador vai direto para download */
+  if(mobile)for(const f of tries){
+    if(!(navigator.canShare&&navigator.canShare({files:[f]})))continue;
+    try{await navigator.share({files:[f],title});return}
+    catch(e){if(e&&e.name==="AbortError")throw e;console.warn("share falhou",e)}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 
 render();pushLate();
